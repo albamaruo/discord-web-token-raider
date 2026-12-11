@@ -31,6 +31,48 @@ function raider2_check_stop($processId) {
         exit;
     }
 }
+function raider2_handle_id($ch) {
+    return is_object($ch) ? spl_object_id($ch) : (int) $ch;
+}
+function raider2_get($url, $headers, $timeout = 20) {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_HTTPHEADER     => $headers,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_ENCODING       => '',
+        CURLOPT_TIMEOUT        => $timeout,
+    ]);
+    $body = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    return [$code, $body];
+}
+function raider2_browser_headers($token, $channelId = '') {
+    return [
+        'Accept: */*',
+        'Accept-Language: ja,en-US;q=0.9,en;q=0.8',
+        'Authorization: ' . $token,
+        'cache-control: no-cache',
+        'Content-Type: application/json',
+        'Origin: https://discord.com',
+        'pragma: no-cache',
+        'priority: u=1, i',
+        'Referer: https://discord.com/channels/@me/' . $channelId,
+        'sec-ch-ua: "Not.A/Brand";v="24", "Chromium";v="158"',
+        'sec-ch-ua-mobile: ?0',
+        'sec-ch-ua-platform: "Windows"',
+        'sec-fetch-dest: empty',
+        'sec-fetch-mode: cors',
+        'sec-fetch-site: same-origin',
+        'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+        'x-context-properties: eyJsb2NhdGlvbiI6ImNoYXRfaW5wdXQifQ==',
+        'x-debug-options: bugReporterEnabled',
+        'x-discord-locale: ja',
+        'x-discord-timezone: Asia/Tokyo',
+        'x-installation-id: 1570005445744140340.ccupBzpuhYvWy1GReHuFCOtPosQ',
+        'x-super-properties: eyJvcyI6IldpbmRvd3MiLCJicm93c2VyIjoiQ2hyb21lIiwiZGV2aWNlIjoiIiwiZGV2aWNlX21vZGVsX25hbWUiOiIiLCJzeXN0ZW1fbG9jYWxlIjoiamEiLCJoYXNfY2xpZW50X21vZHMiOmZhbHNlLCJicm93c2VyX3VzZXJfYWdlbnQiOiJNb3ppbGxhLzUuMCAoV2luZG93cyBOVCAxMC4wOyBXaW42NDsgeDY0KSBBcHBsZVdlYktpdC81MzcuMzYgKEtIVE1MLCBsaWtlIEdlY2tvKSBDaHJvbWUvMTU4LjAuMC4wIFNhZmFyaS81MzcuMzYiLCJicm93c2VyX3ZlcnNpb24iOiIxNTguMC4wLjAiLCJvc192ZXJzaW9uIjoiMTAiLCJyZWZlcnJlciI6Imh0dHBzOi8vZGlzY29yZC5jb20vP2Rpc2NvcmR0b2tlbj1NVEF6TnpReU16UTJOall3TnpBeU5qRTNOZy5HQmMzdWMuSWlhV2EzRWtKMWM4OFBfSUIxeFBYNHphSkpWR2RjNDVnTkRESHMiLCJyZWZlcnJpbmdfZG9tYWluIjoiZGlzY29yZC5jb20iLCJyZWZlcnJpbmdfZG9tYWluX2N1cnJlbnQiOiIiLCJyZWxlYXNlX2NoYW5uZWwiOiJzdGFibGUiLCJjbGllbnRfYnVpbGRfbnVtYmVyIjo2ODE3MDksImNsaWVudF9ldmVudF9zb3VyY2UiOm51bGwsImNsaWVudF9sYXVuY2hfaWQiOiI1MTViODAwYi0xMzBkLTQ5NWItOTI0YS1mNTI5MTc1YjQzOGIiLCJsYXVuY2hfc2lnbmF0dXJlIjoiODc2ZWE4MmYtZTdlZi00MTkwLTg1MGUtMTE4NTNlNDNkNzVmIiwiY2xpZW50X2hlYXJ0YmVhdF9zZXNzaW9uX2lkIjoiYjdhMDc4ODAtNTY4NC00OTZiLTk2MTAtNWRlZjU1ZTk0MDEyIiwiY2xpZW50X2FwcF9zdGF0ZSI6ImZvY3VzZWQifQ==',
+    ];
+}
 // メンバー取得
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = isset($_POST['action']) ? $_POST['action'] : '';
@@ -50,234 +92,135 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($action === 'getMembers') {
         header('Content-Type: application/json');
-$tokens = preg_split('/[\s,]+/', trim($_POST['token']));
-$tokens = array_filter(array_map('trim', $tokens));
-if (empty($tokens)) {
-    echo json_encode([
-        'success' => false,
-        'error' => 'トークンなし'
-    ]);
-    exit;
-}
-        $token = reset($tokens); 
+        $tokens = preg_split('/[\s,]+/', trim($_POST['token']));
+        $tokens = array_filter(array_map('trim', $tokens));
+        if (empty($tokens)) {
+            echo json_encode(['success' => false, 'error' => 'トークンなし']);
+            exit;
+        }
+        $token = reset($tokens);
         $guildId = trim($_POST['guildId']);
         $delay = isset($_POST['delay']) ? floatval($_POST['delay']) : 0.5;
-        $usleepTime = intval($delay * 100000);
-        
+        $usleepTime = intval($delay * 1000000);
+
         if (empty($token) || empty($guildId)) {
             echo json_encode(['success' => false, 'error' => 'トークンとサーバーIDを入力してください']);
             exit;
         }
-        
         if (!preg_match('/^\d{17,20}$/', $guildId)) {
             echo json_encode(['success' => false, 'error' => 'サーバーIDが無効']);
             exit;
         }
-    
-        $ch = curl_init('https://discord.com/api/v10/users/@me');
-        curl_setopt($ch, CURLOPT_HTTPHEADER, array(
-            'Authorization: ' . $token,
-            'Content-Type: application/json'
-        ));
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        $userResult = curl_exec($ch);
-        $userHttpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        
-        if ($userHttpCode !== 200) {
-            $errorData = json_decode($userResult, true);
+
+        $hdr = ['Authorization: ' . $token, 'Content-Type: application/json'];
+
+        list($c, $b) = raider2_get('https://discord.com/api/v10/users/@me', $hdr);
+        if ($c !== 200) {
+            echo json_encode(['success' => false, 'error' => 'トークンが無効: ' . $c, 'raw_response' => substr($b, 0, 300)]);
+            exit;
+        }
+
+        list($c, $b) = raider2_get("https://discord.com/api/v10/guilds/$guildId", $hdr);
+        if ($c !== 200) {
+            list(, $in) = raider2_get('https://discord.com/api/v10/users/@me/guilds', $hdr);
+            $hit = false;
+            foreach (json_decode($in, true) ?: [] as $g) {
+                if (($g['id'] ?? '') === $guildId) { $hit = true; break; }
+            }
             echo json_encode([
-                'success' => false, 
-                'error' => 'トークンが無効: ' . $userHttpCode . ' - ' . (isset($errorData['message']) ? $errorData['message'] : 'ガチエラー')
+                'success' => false,
+                'error' => '鯖にアクセスできない (' . $c . ')。' . ($hit
+                    ? '一覧には居るのでルリカー（ルール未同意）か権限不足'
+                    : 'その鯖のメンバーじゃない。IDがチャンネルIDの可能性あり'),
+                'raw_response' => substr($b, 0, 300),
             ]);
             exit;
         }
-        
-        $memberIds = array();
-        $after = null;
-        $hasMore = true;
-        while ($hasMore) {
-            $url = "https://discord.com/api/v10/guilds/$guildId/members?limit=100";
-            if ($after) {
-                $url .= "&after=$after";
-            }
-            
-            $ch = curl_init($url);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, array(
-                'Authorization: ' . $token,
-                'Content-Type: application/json'
-            ));
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 30);
-            $result = curl_exec($ch);
-            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-            
-            if ($httpCode !== 200) {
- 
-                if ($httpCode === 403 && $after === null) {
 
-                    $ch = curl_init("https://discord.com/api/v10/guilds/$guildId/channels");
-                    curl_setopt($ch, CURLOPT_HTTPHEADER, array(
-                        'Authorization: ' . $token,
-                        'Content-Type: application/json'
-                    ));
-                    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-                    $channelsResult = curl_exec($ch);
-                    $channelsHttpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-                    curl_close($ch);
-                    
-                    if ($channelsHttpCode === 200) {
-                        $channels = json_decode($channelsResult, true);
-                        if (is_array($channels)) {
-                            foreach ($channels as $channel) {
-                                if (!is_array($channel)) continue;
-                                if (isset($channel['type']) && $channel['type'] == 0 && isset($channel['id'])) {
-                                    $channelId = $channel['id'];
-                                    $before = null;
-                                    $channelHasMore = true;
-                                    $maxMessagesPerChannel = 1000; 
-                                    $messageCount = 0;
-                                    while ($channelHasMore && $messageCount < $maxMessagesPerChannel) {
-                                        $msgUrl = "https://discord.com/api/v10/channels/$channelId/messages?limit=100";
-                                        if ($before) {
-                                            $msgUrl .= "&before=$before";
-                                        }
-                                        $msgCh = curl_init($msgUrl);
-                                        curl_setopt($msgCh, CURLOPT_HTTPHEADER, array(
-                                            'Authorization: ' . $token,
-                                            'Content-Type: application/json'
-                                        ));
-                                        curl_setopt($msgCh, CURLOPT_RETURNTRANSFER, true);
-                                        curl_setopt($msgCh, CURLOPT_TIMEOUT, 10);
-                                        $msgResult = curl_exec($msgCh);
-                                        $msgHttpCode = curl_getinfo($msgCh, CURLINFO_HTTP_CODE);
-                                        curl_close($msgCh);
-                                        
-                                        if ($msgHttpCode === 200) {
-                                            $messages = json_decode($msgResult, true);
-                                            if (is_array($messages) && count($messages) > 0) {
-                                                foreach ($messages as $message) {
-                                                    if (!is_array($message)) continue;
-                                                    if (isset($message['author']['id'])) {
-                                                        $authorId = $message['author']['id'];
-                                                        if (!in_array($authorId, $memberIds)) {
-                                                            $memberIds[] = $authorId;
-                                                        }
-                                                    }
-                                                    if (isset($message['mentions']) && is_array($message['mentions'])) {
-                                                        foreach ($message['mentions'] as $mention) {
-                                                            if (isset($mention['id']) && !in_array($mention['id'], $memberIds)) {
-                                                                $memberIds[] = $mention['id'];
-                                                            }
-                                                        }
-                                                    }
-                                                    if (isset($message['referenced_message']) && is_array($message['referenced_message'])) {
-                                                        $refMsg = $message['referenced_message'];
-                                                        if (isset($refMsg['author']['id']) && !in_array($refMsg['author']['id'], $memberIds)) {
-                                                            $memberIds[] = $refMsg['author']['id'];
-                                                        }
-                                                    }
-                                                }
-                                                $messageCount += count($messages);
-                                                if (count($messages) < 100) {
-                                                    $channelHasMore = false;
-                                                } else {
-                                                    $before = $messages[count($messages) - 1]['id'];
-                                                }
-                                            } else {
-                                                $channelHasMore = false;
-                                            }
-                                        } else {
-                                            $channelHasMore = false;
-                                        }
-                                        usleep($usleepTime);
-                                    }
-                                }
-                            }
-                            if (count($memberIds) > 0) {
-                                echo json_encode([
-                                    'success' => true, 
-                                    'memberIds' => array_values(array_unique($memberIds)), 
-                                    'count' => count(array_unique($memberIds)),
-                                    'note' => '危ないにゃんこたちｗ'
-                                ]);
-                                exit;
-                            }
-                        }
-                    }
-                }
-                
-                $errorData = json_decode($result, true);
-    }
-    if (empty($processId)) {
-        $processId = uniqid('raider_', true);
-    }
-    ignore_user_abort(true);
-    raider2_clear_stop($processId);
-    header('Content-Type: application/json');
-    $tokens = preg_split('/[\s,]+/', trim($_POST['token']));
-    $tokens = array_filter(array_map('trim', $tokens));
-                $errorMessage = 'APIエラー: ' . $httpCode;
-                if (isset($errorData['message'])) {
-                    $errorMessage .= ' - ' . $errorData['message'];
-                }
-                if (isset($errorData['code'])) {
-                    $errorCode = $errorData['code'];
-                    $errorMessage .= ' (コード: ' . $errorCode . ')';
-                    $errorDetails = '';
-                    switch ($errorCode) {
-                        case 50001:
-                            $errorDetails = 'ガチエラー';
-                            break;
-                        case 50013:
-                            $errorDetails = 'ガチエラー';
-                            break;
-                        case 10004:
-                            $errorDetails = 'ガチエラー';
-                            break;
-                        default:
-                            if ($httpCode === 403) {
-                                $errorDetails = 'ガチエラー';
-                            }
-                    }
-                    if ($errorDetails) {
-                        $errorMessage .= '\n\n' . $errorDetails;
-                    }
-                } else if ($httpCode === 403) {
-                    $errorMessage .= 'ガチエラー';
-                }
+        $memberIds = [];
+        $after = null;
+        $blocked = false;
+
+        while (true) {
+            $url = "https://discord.com/api/v10/guilds/$guildId/members?limit=1000";
+            if ($after) $url .= "&after=$after";
+
+            list($httpCode, $result) = raider2_get($url, $hdr, 30);
+
+            if ($httpCode === 429) { usleep($usleepTime); continue; }
+            if ($httpCode !== 200) { $blocked = true; break; }
+
+            $members = json_decode($result, true);
+            if (!is_array($members) || !$members) break;
+
+            foreach ($members as $m) {
+                $id = $m['user']['id'] ?? null;
+                if ($id && !in_array($id, $memberIds)) $memberIds[] = $id;
+            }
+            if (count($members) < 1000) break;
+            $after = end($members)['user']['id'];
+            usleep($usleepTime);
+        }
+
+        if ($blocked) {
+            list($c, $b) = raider2_get("https://discord.com/api/v10/guilds/$guildId/channels", $hdr);
+            $channels = json_decode($b, true);
+            if ($c !== 200 || !is_array($channels)) {
                 echo json_encode([
-                    'success' => false, 
-                    'error' => $errorMessage,
-                    'error_code' => isset($errorData['code']) ? $errorData['code'] : null,
-                    'raw_response' => substr($result, 0, 500)
+                    'success' => false,
+                    'error' => 'メンバー一覧もチャンネルも403。鯖ID違い/未参加/ルリカーのどれか',
+                    'raw_response' => substr($b, 0, 300),
                 ]);
                 exit;
             }
-            $members = json_decode($result, true);
-            if (!is_array($members) || count($members) === 0) {
-                $hasMore = false;
-            }
-            foreach ($members as $member) {
-                if (!is_array($member)) continue;
-                if (isset($member['user']['id'])) {
-                    $memberIds[] = $member['user']['id'];
-                }
-            }
-            if (count($members) < 100) { //ランダムメンション時取得自体がサーバーのチャンネルの発言者なので人数多いとだるいから100人まで取得
-                $hasMore = false;
-            } else {
 
-                $lastMember = $members[count($members) - 1];
-                if (isset($lastMember['user']['id'])) {
-                    $after = $lastMember['user']['id'];
-                } else {
-                    $hasMore = false;
+            foreach ($channels as $channel) {
+                if (($channel['type'] ?? -1) !== 0 || empty($channel['id'])) continue;
+                $channelId = $channel['id'];
+                $before = null;
+                $count = 0;
+
+                while ($count < 1000) {
+                    $msgUrl = "https://discord.com/api/v10/channels/$channelId/messages?limit=100";
+                    if ($before) $msgUrl .= "&before=$before";
+
+                    list($mc, $mb) = raider2_get($msgUrl, raider2_browser_headers($token, $channelId), 10);
+                    if ($mc !== 200) break;
+
+                    $messages = json_decode($mb, true);
+                    if (!is_array($messages) || !$messages) break;
+
+                    foreach ($messages as $message) {
+                        $aid = $message['author']['id'] ?? null;
+                        if ($aid && !in_array($aid, $memberIds)) $memberIds[] = $aid;
+                        foreach (($message['mentions'] ?? []) as $mention) {
+                            if (isset($mention['id']) && !in_array($mention['id'], $memberIds)) $memberIds[] = $mention['id'];
+                        }
+                        $rid = $message['referenced_message']['author']['id'] ?? null;
+                        if ($rid && !in_array($rid, $memberIds)) $memberIds[] = $rid;
+                    }
+
+                    $count += count($messages);
+                    if (count($messages) < 100) break;
+                    $before = end($messages)['id'];
+                    usleep($usleepTime);
                 }
+                raider2_check_stop($processId);
             }
-            usleep($usleepTime); 
-        echo json_encode(['success' => true, 'memberIds' => $memberIds, 'count' => count($memberIds)]);
+        }
+
+        $memberIds = array_values(array_unique($memberIds));
+        if (empty($memberIds)) {
+            echo json_encode(['success' => false, 'error' => 'メンバー0件。発言も無い鯖か、チャンネルが読めない']);
+            exit;
+        }
+
+        echo json_encode([
+            'success' => true,
+            'memberIds' => $memberIds,
+            'count' => count($memberIds),
+            'note' => $blocked ? '一覧403のため発言者から取得' : '一覧から取得',
+        ]);
         exit;
     }
     $tokens = preg_split('/[\s,]+/', trim($_POST['token']));
@@ -286,7 +229,8 @@ if (empty($tokens)) {
     $guildIds = explode(',', $_POST['chi']); 
     $message = $_POST['msg'];
     $delay = isset($_POST['delay']) ? floatval($_POST['delay']) : 0.5;
-    $usleepTime = intval($delay * 100000);
+    $usleepTime = intval($delay * 1000000);
+    $delaySec = max(0.0, $delay);
     $channelIds = array();
     if (isset($_POST['channelIds']) && !empty($_POST['channelIds'])) {
         $channelIds = array_filter(array_map('trim', explode(',', $_POST['channelIds'])));
@@ -324,6 +268,7 @@ if (empty($tokens)) {
         if (count($channelRequests) > 0) {
             $channelMultiHandle = curl_multi_init();
             $channelCurlHandles = array();
+            $channelHandleReq = array();
             $maxConcurrentChannels = 10; //お好み
             $channelRequestIndex = 0;
             $totalChannelRequests = count($channelRequests);
@@ -336,9 +281,12 @@ if (empty($tokens)) {
                 ));
                 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
                 curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+                curl_setopt($ch, CURLOPT_ENCODING, '');
                 
+             $hid = raider2_handle_id($ch);
                 curl_multi_add_handle($channelMultiHandle, $ch);
-                $channelCurlHandles[$channelRequestIndex] = $ch;
+                $channelCurlHandles[$hid] = $ch;
+                $channelHandleReq[$hid] = $channelRequestIndex;
                 $channelRequestIndex++;
             }
             do {
@@ -349,10 +297,10 @@ if (empty($tokens)) {
                 while ($info = curl_multi_info_read($channelMultiHandle)) {
                     if ($info['msg'] == CURLMSG_DONE) {
                         $handle = $info['handle'];
-                        $key = array_search($handle, $channelCurlHandles);
+                      $key = raider2_handle_id($handle);
                         
-                        if ($key !== false) {
-                            $req = $channelRequests[$key];
+                        if (isset($channelCurlHandles[$key])) {
+                            $req = $channelRequests[$channelHandleReq[$key]];
                             $result = curl_multi_getcontent($handle);
                             $channels = json_decode($result, true);
                             
@@ -362,7 +310,7 @@ if (empty($tokens)) {
                             
                             curl_multi_remove_handle($channelMultiHandle, $handle);
                             curl_close($handle);
-                            unset($channelCurlHandles[$key]);
+                          unset($channelCurlHandles[$key], $channelHandleReq[$key]);
                             if ($channelRequestIndex < $totalChannelRequests) {
                                 $req = $channelRequests[$channelRequestIndex];
                                 $ch = curl_init($req['url']);
@@ -372,9 +320,12 @@ if (empty($tokens)) {
                                 ));
                                 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
                                 curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+                                curl_setopt($ch, CURLOPT_ENCODING, '');
                                 
+                               $hid2 = raider2_handle_id($ch);
                                 curl_multi_add_handle($channelMultiHandle, $ch);
-                                $channelCurlHandles[$channelRequestIndex] = $ch;
+                                $channelCurlHandles[$hid2] = $ch;
+                                $channelHandleReq[$hid2] = $channelRequestIndex;
                                 $channelRequestIndex++;
                             }
                         }
@@ -416,7 +367,7 @@ if (empty($tokens)) {
                         foreach ($selectedMembers as $memberId) {
                             $mentions .= '<@' . $memberId . '> ';
                         }
-                        $message2 = $mentions . $message . " " . $be;
+                        $message2 =  $message . " " . $mentions . " " . $be;
                     } else {
                         $message2 = $message . " " . $be;
                     }
@@ -424,6 +375,7 @@ if (empty($tokens)) {
                     $requests[] = array(
                         'url' => $url2,
                         'token' => $token,
+                        'channelId' => $channelId,
                         'data' => array('content' => $message2)
                     );
                 }
@@ -465,7 +417,7 @@ if (empty($tokens)) {
                             foreach ($selectedMembers as $memberId) {
                                 $mentions .= '<@' . $memberId . '> ';
                             }
-                            $message2 = $message . $mentions . " " . $be;
+                            $message2 =  $message . " " . $mentions . " " . $be;
                         } else {
                             $message2 = $message . " " . $be;
                         }
@@ -475,6 +427,7 @@ if (empty($tokens)) {
                         $requests[] = array(
                             'url' => $url2,
                             'token' => $token,
+                            'channelId' => $channelId,
                             'data' => array('content' => $message2)
                         );
                     }
@@ -482,61 +435,67 @@ if (empty($tokens)) {
             }
         }
     }
-    //並列処理
+   //並列処理
     $multiHandle = curl_multi_init();
     $curlHandles = array();
+    $handleTokens = array();
+    $nextAt = array();
     $maxConcurrent = 10; 
     $requestIndex = 0;
     $totalRequests = count($requests);
-    while ($requestIndex < $totalRequests && count($curlHandles) < $maxConcurrent) {
-        $request = $requests[$requestIndex];
+
+    $buildHandle = function ($request) {
         $ch = curl_init($request['url']);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, array(
-            'Authorization: ' . $request['token'],
-            'Content-Type: application/json'
+        curl_setopt_array($ch, array(
+            CURLOPT_HTTPHEADER     => raider2_browser_headers($request['token'], $request['channelId']),
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => json_encode($request['data']),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_ENCODING       => '',
+            CURLOPT_TIMEOUT        => 10,
+            CURLOPT_HTTP_VERSION   => CURL_HTTP_VERSION_2_0,
         ));
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($request['data']));
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-        
-        curl_multi_add_handle($multiHandle, $ch);
-        $curlHandles[$requestIndex] = $ch;
-        $requestIndex++;
-    }
-    do {
+        return $ch;
+    };
+
+    while ($requestIndex < $totalRequests || count($curlHandles) > 0) {
         raider2_check_stop($processId);
+
+        // トークンごとの間隔が空いてる分だけ積む（1周で1トークン1通まで）
+        $now = microtime(true);
+        while ($requestIndex < $totalRequests && count($curlHandles) < $maxConcurrent) {
+            $tk = $requests[$requestIndex]['token'];
+            if (isset($nextAt[$tk]) && $now < $nextAt[$tk]) break;
+
+            $ch = $buildHandle($requests[$requestIndex]);
+            $hid = raider2_handle_id($ch);
+            curl_multi_add_handle($multiHandle, $ch);
+            $curlHandles[$hid] = $ch;
+            $handleTokens[$hid] = $tk;
+            $nextAt[$tk] = $now + $delaySec;
+            $requestIndex++;
+        }
+
         $mrc = curl_multi_exec($multiHandle, $running);
-        curl_multi_select($multiHandle, 0.1);
+
         while ($info = curl_multi_info_read($multiHandle)) {
             if ($info['msg'] == CURLMSG_DONE) {
                 $handle = $info['handle'];
-                $key = array_search($handle, $curlHandles);
-                curl_multi_remove_handle($multiHandle, $handle);
-                curl_close($handle);
-                unset($curlHandles[$key]);
-                
-                usleep($usleepTime); 
-                
-                if ($requestIndex < $totalRequests) {
-                    $request = $requests[$requestIndex];
-                    $ch = curl_init($request['url']);
-                    curl_setopt($ch, CURLOPT_HTTPHEADER, array(
-                        'Authorization: ' . $request['token'],
-                        'Content-Type: application/json'
-                    ));
-                    curl_setopt($ch, CURLOPT_POST, true);
-                    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($request['data']));
-                    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-                    curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-                    
-                    curl_multi_add_handle($multiHandle, $ch);
-                    $curlHandles[$requestIndex] = $ch;
-                    $requestIndex++;
+                $hid = raider2_handle_id($handle);
+                if (isset($curlHandles[$hid])) {
+                    curl_multi_remove_handle($multiHandle, $handle);
+                    curl_close($handle);
+                    unset($curlHandles[$hid], $handleTokens[$hid]);
                 }
             }
         }
-    } while ($running > 0 || $requestIndex < $totalRequests);
+
+        if ($running > 0) {
+            curl_multi_select($multiHandle, 0.05);
+        } else {
+            usleep(20000);
+        }
+    }
     foreach ($curlHandles as $handle) {
         curl_multi_remove_handle($multiHandle, $handle);
         curl_close($handle);
@@ -604,11 +563,11 @@ animate();
     <img src="https://cdn.creazilla.com/icons/3254431/tailwindcss-icon-icon-size_512.png" alt="css" class="css">
    <div class="mx-auto max-w-screen-2xl px-4 md:px-8 relative z-20">
             <a href="" class="inline-flex items-center gap-2.5 text-2xl font-bold text-red-500 md:text-3xl" aria-label="logo">
-                <img class="animate-spin h-10 w-10 text-indigo-500" fill="currentColor" src="https://pbs.twimg.com/profile_images/2050634965206138880/7ylzqCaE_400x400.jpg" style="border-radius:50%;">
+                <img class="animate-spin h-10 w-10 text-indigo-500" fill="currentColor" src="https://explore-feed.github.com/topics/3ds-homebrew/3ds-homebrew.png" style="border-radius:50%;">
                 BOOT NTR
             </a>
             <div class="text-center">
-                <p class="mb-4 text-2xl font-bold text-white md:mb-6 lg:text-3xl animate-bounce ">BOOT NTR CFW</p>
+                <p class="mb-4 text-2xl font-bold text-white md:mb-6 lg:text-3xl  ">BOOT NTR CFW</p>
                 <a href="https://www.youtube.com/watch?v=r7Z0HgfIbHg&lc=UgxXE-c4ep18zvHjNIl4AaABAg"class="font-bold text-red-500">詳しい使い方はここを押せ</a>
             </div>
             <form id="botForm" method="post">
@@ -655,7 +614,7 @@ animate();
                     <input type="text" value="100"id="kazu" name="kazu" class="mb-4 w-full rounded border bg-gray-50 px-3 py-3 text-gray-800 outline-none ring-indigo-300 transition duration-100 focus:ring" />
                 </div>
                 <div class="flex items-center sm:col-span-2 mb-4 gap-2">
-                    <button type="submit" id="startBtn" class="inline-block rounded-lg bg-red-500 px-8 py-3 text-center text-sm font-semibold text-white outline-none ring-red-300 transition duration-100 hover:bg-red-600 focus-visible:ring active:bg-red-700 logo-glow" style="filter: drop-shadow(0 0 4px rgb(204, 87, 87)) ">FIREEEEEEEEEEEEEEEEEEEEEEEEEEEEE</button>
+                    <button type="submit" id="startBtn" class="inline-block rounded-lg bg-red-500 px-8 py-3 text-center text-sm font-semibold text-white outline-none ring-red-300 transition duration-100 hover:bg-red-600 focus-visible:ring active:bg-red-700 logo-glow" style="filter: drop-shadow(0 0 4px rgb(204, 87, 87)) ">FIREEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE</button>
                     <button type="button" id="stopBtn" disabled class="inline-block rounded-lg bg-gray-500 px-8 py-3 text-center text-sm font-semibold text-white outline-none ring-gray-300 transition duration-100 hover:bg-gray-600 focus-visible:ring active:bg-gray-700 logo-glow" style="filter: drop-shadow(0 0 4px rgb(66, 66, 66)) drop-shadow(0 0 1px rgb(97, 97, 97));">停止</button>
                 </div>
                 
@@ -796,6 +755,7 @@ document.addEventListener('DOMContentLoaded', function() {
             formData.append('action', 'getMembers');
             formData.append('token', firstToken);
             formData.append('guildId', guildId);
+            formData.append('delay', document.getElementById('delay').value);
 
             const data = await sendRequest(formData);
 
